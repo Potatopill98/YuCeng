@@ -1,0 +1,20 @@
+﻿CC0 Texture (Poly Haven): dirty_tiles
+CC0 Texture (Poly Haven): peeling_painted_wall
+CC0 Texture (Poly Haven): ceiling_interior
+CC0 Texture (Poly Haven): dirty_concrete
+CC0 Texture (Poly Haven): rusty_metal_02
+CC0 Texture (Poly Haven): rusty_corrugated_iron
+CC0 Texture (Poly Haven): decrepit_wallpaper
+CC0 Texture (Poly Haven): dirty_carpet
+CC0 Texture (Poly Haven): wood_planks_dirt
+CC0 Texture (Poly Haven): worn_asphalt
+CC0 3D Model (Poly Haven): old_bed_frame
+CC0 3D Model (Poly Haven): mounted_fluorescent_lights
+CC0 3D Model (Poly Haven): industrial_storage_cart
+CC0 3D Model (Poly Haven): caged_hanging_light
+CC0 3D Model (Poly Haven): fire_alarm
+CC0 3D Model (Poly Haven): power_box_01
+CC0 3D Model (Poly Haven): Barrel_01
+CC0 3D Model (Poly Haven): concrete_road_barrier
+CC0 3D Model (Poly Haven): steel_frame_shelves_01
+CC0 3D Model (Poly Haven): flood_lights

@@ -1,0 +1,20 @@
+# Godot generates the asset cache from the tracked import settings.
+.godot/
+.import/
+export_credentials.cfg
+/builds/
+/exports/
+/user_data/
+/PlayerData/
+*.pck
+*.exe
+*.zip
+*.log
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+__pycache__/
+.DS_Store
+Thumbs.db
