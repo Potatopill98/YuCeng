@@ -12,6 +12,16 @@
 | 16–17 流程、设置与存档 | `office.tscn`、`office/game.gd`、`office/chapter_picker.gd`、`office/chapter_catalog.gd`、`office/ui.gd` | 核查实际保存位置和加载时机，按模式确认回合状态。勿从菜单条目推断已存档或已联网。 |
 | 18–30 按需能力 | 沿实际任务、实体、音画和规则调用点查找 | 公共逻辑归共享模块，专属状态在本关目录。不从一关直接写另一关的状态。 |
 
+### R12 房间接入分工
+
+| 环节 | 实现入口 | 核对内容 |
+| --- | --- | --- |
+| 选关、邀请与地址 | [room_route.gd](../office/room_route.gd)、[game.gd](../office/game.gd)、[ui.gd](../office/ui.gd) | 只有房主的选关决定路由。核对多网卡地址、仅同网提示和加入失败后的网络模式 |
+| 局域网 | [lan_stream.gd](../office/lan_stream.gd) | 创建、轮询、停止备用连接。12 个底层连接名额用于握手和补位，正式席位上限仍为四人 |
+| 默认公网 | [internet.gd](../office/internet.gd)、[invite_tunnel.gd](../office/invite_tunnel.gd) | 区分领号、UDP 注册、同网探测、直连和中继。检查邀请移交后旧连接是否释放 |
+| 可选专属中继 | [room_stream.gd](../office/room_stream.gd)、[room_relay.py](../tools/room_relay.py) | 配置由玩家单独提供。服务器转发数据，房主保留玩法判定。参见[节点说明](guangzhou-relay.md) |
+| 关卡适配 | [round.gd](../office/round.gd)、[floodworks_dev_room.gd](../airwell/floodworks_dev_room.gd)、[room.gd](../mirror_show/room.gd) | 分别承接 1–8、9、10 关。检查跟随入房、席位释放、转场和退出。状态测试见 [room_join.gd](../tests/room_join.gd) |
+
 ## 第 9 关接入示例
 
 | 范围 | 实现 | 调用边界 |

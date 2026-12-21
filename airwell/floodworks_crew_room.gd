@@ -597,7 +597,7 @@ func _physics_process(dt:float) -> void:
 	else:
 		net_motion.advance(dt)
 		var transport=get_parent().get("internet")
-		net_motion.monitor(self,transport.path if transport else "局域网")
+		net_motion.monitor(self,transport.path if transport else preload("res://office/lan_stream.gd").label(multiplayer.multiplayer_peer))
 		var sidecar:Array=net_frame.get("rescue_row",[])
 		_draw_ropes(sidecar)
 		var flags:int=int(net_frame.get("world_flags",0))

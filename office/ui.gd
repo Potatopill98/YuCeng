@@ -63,7 +63,7 @@ func display_state() -> Array:
 			g.address if g.joining else "",g.joining and cursor_visible(),showing_message]
 	if g.waiting or not r.ready_to_play:
 		if r.internet: return ["wait_public",r.host,r.internet.status,int(g.screen_time*2)%3]
-		return ["wait_lan",g.address]
+		return ["wait_lan",g.address,r.connect_wait<7.5]
 	if r.in_runout and r.outcome==R.LOST: return ["capture",int(g.screen_time*30.)]
 	if g.face_attack and not g.paused: return ["closeup"]
 	if r.early and r.outcome==R.WON and g.level.end_time<3.8: return ["final_departure"]
@@ -74,7 +74,7 @@ func display_state() -> Array:
 			return ["end",r.late_floor(),r.rail,r.bath,r.outcome,r.garage,r.host,int(r.time_passed),r.peers.size(),r.garage and r.traffic.checkpoint,Lore.proof(r),overlay_at(g.pointer),r.online,r.phone_handoff_notice()]
 		var route: Array=[]
 		if r.internet:
-			route=[r.internet.room,copy_at(g.pointer),g.copied_until>g.screen_time,r.internet.path,
+			route=[r.internet.room,r.internet.limited_host,copy_at(g.pointer),g.copied_until>g.screen_time,r.internet.path,
 				0 if r.host else roundi(r.internet.rtt_ms),r.internet.diagnostics()]
 		return ["pause",r.online,r.host,r.peers.size(),g.ip,g.address,g.task_text(),route,Lore.proof(r),overlay_at(g.pointer)]
 	if g.reading>=0: return ["record",g.reading]
@@ -258,7 +258,7 @@ func join_field():
 	# Underscores are valid invite characters, so never use one for a caret.
 	var typed:int=g.address.length()
 	if g.lan:
-		letters(54,337,"输入房主的局域网 IPv4 地址",23,INK,song)
+		letters(54,337,"房主也需用局域网建房，填同网 IPv4",22,INK,song)
 		letters(58,389,g.address,32,SEAL,mono)
 		if cursor_visible(): bar(60+mono.get_string_size(g.address,HORIZONTAL_ALIGNMENT_LEFT,-1,32).x,362,2,31,SEAL)
 		bar(53,403,432,1.4,INK)
@@ -313,7 +313,7 @@ func title():
 		letters(1184,844,"C   棉花包  ·  "+("开启" if g.cotton else "关闭"),21,WHITE,g.level.font,.5)
 		bar(1326,808,180,54,SEAL if enter_preview(g.pointer) else Color("191b17db"))
 		letters(1416,844,"V   查看工装",21,WHITE,g.level.font,.5)
-	letters(1591,845,ProjectSettings.get_setting("application/config/version"),16,Color(WHITE,.65),mono,1,true)
+	letters(1591,845,str(ProjectSettings.get_setting("application/config/version"))+"  R12",16,Color(WHITE,.65),mono,1,true)
 
 func picker_button(bounds: Rect2, word: String, active: bool, hovered: bool) -> void:
 	draw_rect(bounds,SEAL if hovered and active else (Color("534631") if active else Color("51452925")))
@@ -499,7 +499,7 @@ func overlay(r):
 				letters(53,348,"房间号",21,INK,song)
 				letters(135,350,r.internet.room,32,SEAL,mono)
 				letters(482,346,"已复制" if copied else "Ctrl + C  复制",19,SEAL,g.level.font,1)
-			var route:="房主"
+			var route:="当前仅同网可加入" if r.internet.limited_host else "房主"
 			if not r.host:
 				var estimate:String="往返约 %d ms"%roundi(r.internet.rtt_ms) if r.internet.rtt_ms>0 else "正在测量延迟"
 				route=r.internet.path+"   "+estimate if r.internet.notice=="" else r.internet.notice
@@ -508,6 +508,10 @@ func overlay(r):
 			letters(53,622,r.internet.diagnostics(),18,DIM,g.level.font,0,false,FORM_WIDTH)
 		elif r.online:
 			letters(53,347,("房主地址  "+g.ip if r.host else "已连接  "+g.address)+"     %d / 4 人"%r.peers.size(),20,INK,g.level.font,0,false,FORM_WIDTH)
+			if r.host and g.lan_ips.size()>1:
+				letters(53,381,"另一网卡  "+g.lan_ips[1]+"    选同一网络",18,SEAL,g.level.font,0,false,FORM_WIDTH)
+			elif not r.host:
+				letters(53,381,r.LanStream.label(r.multiplayer.multiplayer_peer),18,DIM,g.level.font)
 		selection(398,"继续值班","Esc",hovered<=0)
 		selection(465,"值班设置","O 键",hovered==1)
 		selection(532,"回主菜单","Q · 解散房间" if r.host and r.online else "Q",hovered==2)
@@ -709,7 +713,8 @@ func _draw():
 			letters(54,354,"创建公网房间" if r.host else "加入公网房间",31,INK,song)
 			letters(54,425,r.internet.status+".".repeat(1+int(g.screen_time*2)%3),22,SEAL,g.level.font,0,false,FORM_WIDTH)
 			selection(486,"取消","Esc",true)
-			letters(54,600,"建好后按 Ctrl + C 复制房间号。" if r.host else "优先直连，必要时通过公网中继。",20,DIM,g.level.font)
+			var path_hint:="使用专属中继，全队需配置同一节点。" if r.internet.regional else "优先同网直连，必要时尝试公网中继。"
+			letters(54,600,"建好后按 Ctrl + C 复制房间号。" if r.host else path_hint,20,DIM,g.level.font)
 			letters(54,643,"房间号只发给认识的队友。",20,DIM,g.level.font)
 			if r.host: letters(54,681,"请邀请至少一位队友（最多 4 人）。",20,DIM,g.level.font)
 			sheet()
@@ -717,6 +722,9 @@ func _draw():
 			letters(54,354,"加入局域网房间",31,INK,song)
 			letters(54,425,"正在连接   "+g.address,22,SEAL,g.level.font,0,false,FORM_WIDTH)
 			selection(486,"取消","Esc",true)
+			var hint:="正在尝试 TCP 备用线路，请稍候。" if r.connect_wait<7.5 else "优先 UDP 直连，无响应时尝试 TCP。"
+			letters(54,603,hint,19,DIM,g.level.font,0,false,FORM_WIDTH)
+			letters(54,646,"无法互通时，请全队改用公网房间号。",19,DIM,g.level.font,0,false,FORM_WIDTH)
 			sheet()
 		return
 	if r.in_runout and r.outcome==R.LOST:

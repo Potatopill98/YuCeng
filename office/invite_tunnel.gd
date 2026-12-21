@@ -15,7 +15,7 @@ func _init():
 # Move the already registered sockets before any gameplay handshake.
 # Keep the same public UDP mapping and do not redeem the invitation twice.
 func take_invitation(source)->Error:
-	if source.host or not source.udp_ready or source.ready or source.connecting or source.problem!="" or not Route.ROOMS.has(source.pending_chapter):
+	if source.host or not source.lookup_sent or source.key.size()!=16 or source.remote=="" or source.ready or source.connecting or source.problem!="" or not Route.ROOMS.has(source.pending_chapter):
 		return ERR_INVALID_PARAMETER
 	bridge=PacketPeerUDP.new()
 	if bridge.bind(0,LOCAL)!=OK:return ERR_CANT_CREATE
@@ -27,6 +27,14 @@ func take_invitation(source)->Error:
 	pid=source.pid
 	remote=source.remote
 	key=source.key
+	elapsed=source.elapsed
+	next_register=source.next_register
+	route_retry_at=source.route_retry_at
+	route_retries=source.route_retries
+	lookup_sent=source.lookup_sent
+	can_probe_lan=source.can_probe_lan
+	regional=source.regional
+	source.regional=null
 	udp_ready=source.udp_ready
 	hub_ready=source.hub_ready
 	sockets=source.sockets
@@ -66,7 +74,7 @@ func accept_datagram(sender,seq,body)->bool:
 	if not ready:
 		if not body.is_empty():return true
 		ready=true
-		path="中继" if sender==relay else "直连"
+		path=join_path(sender)
 		routes[nonce]={target=sender,socket=bridge}
 	if routes[nonce].target!=sender:return true
 	last_seq=seq
@@ -96,15 +104,13 @@ func client_packet(_r,kind,token,seq,sender,body):
 	var peer:Dictionary=routes[token]
 	if seq<=peer.seq:return
 	if peer.target!=sender:
-		var offer:Dictionary=candidates.get(str(sender),{})
-		if kind==Wire.HELLO and offer.get("via_relay",false) and offer.until>=elapsed and body.size()==8:
-			peer.offer=sender
-			peer.expiry=elapsed+3.
-			send_packet(sender,Wire.PUNCH,token,body)
+		if kind==Wire.HELLO and body.size() in [0,8] and remember_offer(peer,sender,seq,body.is_empty()):
+			if body.is_empty():send_packet(sender,Wire.STATE,token)
+			else:send_packet(sender,Wire.PUNCH,token,body)
 			return
-		if peer.get("offer",[])!=sender or peer.expiry<elapsed or kind!=Wire.INPUT:return
+		if kind!=Wire.INPUT or not confirms_offer(peer,sender,seq):return
 		peer.target=sender
-		peer.erase("offer")
+		peer.erase("offers")
 	peer.seq=seq
 	if kind==Wire.BYE:
 		drop(null,token)

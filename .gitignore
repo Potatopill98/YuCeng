@@ -18,3 +18,11 @@ export_credentials.cfg
 __pycache__/
 .DS_Store
 Thumbs.db
+# Local capture projects, playtest recordings and source backups
+/游戏剪辑/
+/试玩/
+/docs/backups/*.bak
+
+# Private optional relay configuration
+yuceng-relay.json
+yuceng-room.crt

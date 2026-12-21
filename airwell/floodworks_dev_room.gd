@@ -70,6 +70,7 @@ const FILES := [
 const REQUIRED_DRIVER := ["configure_dev", "sample_local_input", "submit_intent",
 	"collect_frame", "apply_frame", "lost_seat", "begin_play", "no_rescuer_remaining"]
 const Tunnel=preload("res://office/invite_tunnel.gd")
+const LanStream=preload("res://office/lan_stream.gd")
 var internet:Tunnel
 var last_poll:=0
 var network: ENetMultiplayerPeer
@@ -146,7 +147,7 @@ func _local_network(loopback:bool,address:String,existing=null)->bool:
 	elif self_host:
 		if loopback:
 			network.set_bind_ip("127.0.0.1")
-		err = network.create_server(0 if internet else PORT, SEATS - 1 + PENDING_LIMIT, 3)
+		err = network.create_server(0 if internet else PORT, SEATS - 1 + PENDING_LIMIT if internet else LanStream.TRANSPORT_CAP, 3)
 	else:
 		if internet:
 			var reservation:=PacketPeerUDP.new()
@@ -161,6 +162,7 @@ func _local_network(loopback:bool,address:String,existing=null)->bool:
 	if err != OK:
 		_status("无法建立房间连接，请返回后重试。" if internet else "无法打开局域网端口 28448。")
 		return false
+	if not internet and existing==null:LanStream.attach(network,self_host,address,3,loopback)
 	multiplayer.server_relay = false
 	multiplayer.peer_connected.connect(_pending_guest)
 	multiplayer.peer_disconnected.connect(_lost_guest)
@@ -693,6 +695,10 @@ func _process(_dt: float) -> void:
 	if internet:_poll_invitation()
 	if network == null:
 		return
+	if not internet and not LanStream.pump(network,multiplayer):
+		_lost_host()
+		_close()
+		return
 	var now := Time.get_ticks_msec()
 	if self_host:
 		for id in peers.keys():
@@ -774,6 +780,7 @@ func _close() -> void:
 		internet=null
 	running = false
 	if network != null:
+		LanStream.stop(network)
 		network.close()
 		network = null
 		if is_inside_tree() and multiplayer.multiplayer_peer is ENetMultiplayerPeer:

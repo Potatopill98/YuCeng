@@ -88,6 +88,7 @@ var previous_result = R.PLAY
 var args = OS.get_cmdline_user_args()
 var testing = false
 var ip = ""
+var lan_ips:=[]
 var focus_id = -1
 var target_id = -1
 var extra
@@ -227,11 +228,7 @@ func _ready():
 	level.sound("air",null,-22.,true)
 	level.sound("ballast",L.BOARD,-21.,true)
 	beat = level.sound("pulse",null,-60.,true)
-	for addr in IP.get_local_addresses():
-		if addr.begins_with("192.168.") or addr.begins_with("10.") or addr.begins_with("172."):
-			ip = addr
-			if addr.begins_with("192.168."): break
-	if ip=="": ip = "127.0.0.1"
+	refresh_lan_ips()
 	muted = AudioServer.is_bus_mute(0)
 	Preferences.restore(get_tree())
 	var view_pref:Array=get_tree().get_meta(&"shift_view")
@@ -427,6 +424,7 @@ func on_disconnect(reason):
 		get_tree().quit(1)
 		return
 	waiting = false
+	if mode==2:get_tree().set_meta(&"failed_join_mode",lan)
 	game.shutdown()
 	get_tree().set_meta("lost_message",reason)
 	get_tree().reload_current_scene.call_deferred()
@@ -443,6 +441,10 @@ func copy_invite():
 		DisplayServer.clipboard_set(game.internet.room)
 		copied_until=screen_time+2.
 		if not paused: say("房间号已复制，发给一起值班的朋友。",2.2)
+
+func refresh_lan_ips():
+	lan_ips=RoomRoute.lan_addresses()
+	ip=lan_ips[0] if not lan_ips.is_empty() else "未找到内网地址"
 
 func change_network():
 	lan=not lan
@@ -615,6 +617,7 @@ func begin(choice):
 		say("请填写房主的局域网 IPv4 地址。")
 		return
 	if choice==1:
+		if lan:refresh_lan_ips()
 		var tag=RoomRoute.for_host(chapter)
 		if tag in RoomRoute.ROOMS:
 			_open_room(tag,true,address)
@@ -653,7 +656,7 @@ func begin(choice):
 	cam.fov = 72.
 	set_mouse()
 	if waiting: return
-	if mode==1: say("已开房    "+ip+"     队友可以随时加入。",7.)
+	if mode==1: say("局域网  "+ip+"    Esc 查看地址",10.)
 	elif not in_rail and not in_garage and not in_bath and not in_yard and not in_early and not in_school and not in_runout: level.sound("phone",L.BOARD,-6.)
 
 func _notification(what):
@@ -1078,7 +1081,8 @@ func _physics_process(dt):
 		waiting = false
 		set_mouse()
 		if game.host:
-			say("房间号   "+game.internet.room+"      Ctrl + C 复制给队友",12.)
+			var hint="仅同网   " if game.internet.limited_host else "房间号   "
+			say(hint+game.internet.room+"      Ctrl + C 复制给队友",12.)
 		else:
 			say("已加入值班组。按 Tab 查看平面图。")
 	look_for_target()
@@ -1095,7 +1099,10 @@ func _process(dt):
 	show_samples()
 	if mode<0:
 		if get_tree().has_meta("lost_message"):
-			say(get_tree().get_meta("lost_message"))
+			if get_tree().has_meta(&"failed_join_mode"):
+				lan=get_tree().get_meta(&"failed_join_mode")
+				get_tree().remove_meta(&"failed_join_mode")
+			say(get_tree().get_meta("lost_message"),10.)
 			get_tree().remove_meta("lost_message")
 		if fitting.visible: fitting.update(self,dt)
 		else: menu_camera()

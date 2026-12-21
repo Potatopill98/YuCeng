@@ -9,6 +9,7 @@ var span_fans:Array=[]
 var gate_body:StaticBody3D
 var gate_handle:Node3D
 var gate_lamp:MeshInstance3D
+var terminal_wet_imprint:MeshInstance3D
 var terminal_audio := preload("res://airwell/terminal_audio.gd").new()
 
 func _b_service_bay() -> void:
@@ -454,6 +455,64 @@ func _c_clearance_surround(mid:float,y:float,z:float) -> void:
 	for i in 5:
 		_c_clearance_steel(Vector3(mid,y+.50+i*.25,z-1.34),Vector3(1.88,.065,.033),metal)
 
+func _prior_shift_copy(at:Vector3) -> void:
+	# Old evidence is wall-mounted and visual only, away from the 03 prompt.
+	skin(at,Vector3(.65,.64,.046),DUCT)
+	# The film is on the rear face of a small laminated inspection pane, not on its front.
+	# Back, recessed glass and rim are local dressing only, with no collisions or lights.
+	skin(at+Vector3(0,.126,.023),Vector3(.555,.278,.010),Color("#26332e"))
+	for side:float in [-1.,1.]:
+		skin(at+Vector3(side*.272,.126,.068),Vector3(.026,.300,.092),TRIM)
+		skin(at+Vector3(0,.126+side*.144,.068),Vector3(.556,.020,.092),TRIM)
+	var plate:=QuadMesh.new()
+	plate.size=Vector2(.523,.268)
+	var laminate:=StandardMaterial3D.new()
+	laminate.albedo_color=Color(.64,.72,.66,.22)
+	laminate.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	laminate.roughness=.24
+	laminate.render_priority=1
+	var pane:=MeshInstance3D.new()
+	pane.name="PriorShiftInspectionPane"
+	pane.mesh=plate
+	pane.material_override=laminate
+	pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pane.position=at+Vector3(0,.126,.062)
+	pane.visibility_range_end=12.
+	add_child(pane)
+	skin(at+Vector3(0,-.166,.026),Vector3(.577,.231,.016),Color("#a8916a"),true)
+	for sign_x in [-1.,1.]:
+		skin(at+Vector3(sign_x*.285,.274,.032),Vector3(.030,.021,.019),TRIM)
+	var slip:=Label3D.new()
+	slip.name="PriorShiftDryObservation"
+	slip.position=at+Vector3(0,-.165,.039)
+	slip.font_size=32
+	slip.pixel_size=.00193
+	slip.outline_size=0
+	slip.modulate=Color("#252018")
+	slip.double_sided=false
+	slip.visibility_range_end=12.
+	var zh:="旧班清退复写联\n观察窗内缘：干燥"
+	var en:="PRIOR SHIFT COPY\nGLASS INSIDE: DRY"
+	slip.text=zh
+	add_child(slip)
+	plaques.append([slip,zh,en])
+	var mark:=QuadMesh.new()
+	mark.size=Vector2(.226,.221)
+	var ink:=StandardMaterial3D.new()
+	ink.albedo_texture=preload("res://airwell/c_terminal_wet_imprint.tres")
+	ink.albedo_color=Color("#8caa93")
+	ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	terminal_wet_imprint=MeshInstance3D.new()
+	terminal_wet_imprint.name="PriorShiftGlassWetImprint"
+	terminal_wet_imprint.mesh=mark
+	terminal_wet_imprint.material_override=ink
+	terminal_wet_imprint.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terminal_wet_imprint.position=at+Vector3(.025,.126,.058)
+	terminal_wet_imprint.visibility_range_end=12.
+	terminal_wet_imprint.hide()
+	add_child(terminal_wet_imprint)
+
 func terminal() -> void:
 	var mid:=Span.C3_X
 	var y:=Span.C3_Y
@@ -511,6 +570,7 @@ func terminal() -> void:
 			plant.fitting(line_at+Vector3.UP*h,Vector3.UP,.175,.092,TRIM)
 	# This is a maintenance observation on a blank wall, never a second action or false winch.
 	plaque(Vector3(mid-2.55,y+1.34,z+.166),0,"回水班  ·  收绳后清退","RECOVER ROPE / THEN CLEAR",1.55,.00296)
+	_prior_shift_copy(Vector3(mid-2.67,y+1.97,z+.292))
 	deck_light(Vector3(mid,y+2.62,-218.27))
 	add_child(terminal_audio)
 	terminal_audio.set_vent_at(gate_handle.position+Vector3(.21,-.18,-.20))
@@ -668,4 +728,8 @@ func apply_terminal_pose(state, eye:Vector3)->void:
 	var top_y:=Vector3(0,Span.C3_Y+1.27+3.03,0).y
 	var seen_y:=gate_body.position.y
 	var opening:=clampf((seen_y-before_y)/(top_y-before_y),0.0,1.0)
+	# Follow the existing release; this is neither a light nor another action.
+	var shown:bool=state.gate and opening>.36
+	if is_instance_valid(terminal_wet_imprint) and terminal_wet_imprint.visible!=shown:
+		terminal_wet_imprint.visible=shown
 	terminal_audio.observe(state.gate,opening,seen_y>=top_y,gate_body.position,eye)

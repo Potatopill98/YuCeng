@@ -33,15 +33,36 @@ static func connected(api:SceneMultiplayer,network:ENetMultiplayerPeer,id:int)->
 	var socket=network.get_peer(id)
 	return socket!=null and socket.get_state()==ENetPacketPeer.STATE_CONNECTED
 
+static func local_v4(ip:String)->bool:
+	if ":" in ip or not ip.is_valid_ip_address():return false
+	return ip.begins_with("10.") or ip.begins_with("192.168.") or (ip.begins_with("172.") and int(ip.get_slice(".",1)) in range(16,32))
+
+# Refresh at room creation. Windows may enumerate VMware/WSL before Wi-Fi.
+# Keep a second physical address visible when Ethernet and Wi-Fi are both up.
+static func lan_addresses(interfaces:Array=IP.get_local_interfaces())->Array:
+	var primary:=[]
+	var other:=[]
+	var virtual:=[]
+	for adapter in interfaces:
+		var label:String=(str(adapter.get("friendly",""))+" "+str(adapter.get("name",""))).to_lower()
+		var bucket:=other
+		if "wlan" in label or "wi-fi" in label or "wifi" in label or "无线" in label:bucket=primary
+		for hint in ["vmware","vethernet","vbox","virtualbox","wsl","tun","docker","虚拟","vpn","zerotier","tailscale"]:
+			if hint in label:bucket=virtual;break
+		for ip in adapter.addresses:
+			if local_v4(ip) and ip not in bucket:bucket.append(ip)
+	var result:=[]
+	for ip in primary+other:
+		if ip not in result:result.append(ip)
+	return virtual if result.is_empty() else result
+
 static func invite_text(net,host:bool)->String:
 	if not host:return ("公网"+net.path if net else "局域网")+"    /    已跟随房主"
 	if net:
 		if net.room.is_empty():return "房间号服务断开，当前队伍可继续" if net.ready else net.status
-		return "房间号  "+net.room+"    Ctrl+C 复制"
-	for ip in IP.get_local_addresses():
-		if ip.begins_with("192.168.") or ip.begins_with("10.") or (ip.begins_with("172.") and int(ip.get_slice(".",1)) in range(16,32)):
-			return "局域网  "+ip
-	return "局域网  127.0.0.1"
+		return ("仅同网  " if net.limited_host else "房间号  ")+net.room+"    Ctrl+C 复制"
+	var addresses:=lan_addresses()
+	return "局域网  "+" / ".join(addresses.slice(0,2)) if not addresses.is_empty() else "未检测到局域网 IPv4 地址"
 
 # Shared, non-interactive connection progress. Gameplay never waits for a start button.
 static func connecting(parent:Node,layer:CanvasLayer,status:Label,back:Callable):

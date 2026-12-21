@@ -67,6 +67,7 @@ var garage = false
 var traffic = Traffic.new()
 var internet
 const RoomRoute=preload("res://office/room_route.gd")
+const LanStream=preload("res://office/lan_stream.gd")
 const PORT = RoomRoute.PORT
 var lan_route:=""
 const PLAY = 0
@@ -166,8 +167,11 @@ func start(mode,address="",public_room=false):
 		multiplayer.server_relay = false
 		var socket = ENetMultiplayerPeer.new()
 		if is_local: socket.set_bind_ip("127.0.0.1")
-		var err = socket.create_server(room_port,3) if host else socket.create_client(address,room_port)
+		# A one-way UDP attempt can leave an unconfirmed handshake behind.
+		# Reserve transport space for retries. Only three guests can register.
+		var err = socket.create_server(room_port,LanStream.TRANSPORT_CAP) if host else socket.create_client(address,room_port)
 		if err!=OK: return err
+		if room_port==PORT:LanStream.attach(socket,host,address,0,is_local)
 		multiplayer.multiplayer_peer = socket
 		me = multiplayer.get_unique_id()
 	playing = true
@@ -200,6 +204,7 @@ func shutdown():
 	playing = false
 	ready_to_play = false
 	if online and multiplayer.multiplayer_peer!=null:
+		LanStream.stop(multiplayer.multiplayer_peer)
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
@@ -208,7 +213,11 @@ func _joined():
 		me = multiplayer.get_unique_id()
 
 func _announce_room(id):
-	if host and online and not internet:RoomRoute.announce(multiplayer,id,RoomRoute.ROUND)
+	if host and online and not internet:
+		if peers.size()>=4:
+			multiplayer.multiplayer_peer.disconnect_peer(id)
+			return
+		RoomRoute.announce(multiplayer,id,RoomRoute.ROUND)
 
 func _route_packet(sender,data):
 	if host or not online or internet or not playing or ready_to_play or lan_route!="":return
@@ -235,7 +244,7 @@ func confirm_shift():
 func _dropped():
 	if playing and not host and not next_duty:
 		playing = false
-		interrupted.emit("连接已断开，请检查房主地址和网络。")
+		interrupted.emit("房主已离开或局域网连接中断。" if ready_to_play else "局域网未连通，请核对房主 IP 或全队改公网")
 
 @rpc("any_peer","call_remote","reliable")
 func register(protocol:int=0):
@@ -251,7 +260,10 @@ func register(protocol:int=0):
 		lan_phone_seats[id]=true
 		if not peers.has(id): _accept_lan_seat(id)
 		return
-	if peers.has(id) or lan_phone_pending.has(id) or peers.size()>=4: return
+	if peers.has(id) or lan_phone_pending.has(id):return
+	if peers.size()>=4:
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+		return
 	if protocol!=LAN_PROTOCOL:
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
@@ -617,6 +629,9 @@ func steer(axis:Vector2,yaw:float,fast:bool,lit:bool,pitch:float,wipe:bool=false
 func simulate(dt):
 	sent_sequence=0
 	if not playing or next_duty: return
+	if online and not internet and not LanStream.pump(multiplayer.multiplayer_peer,multiplayer):
+		_dropped()
+		return
 	if online and not host:net_motion.advance(dt)
 	if host and online and not internet and not lan_phone_pending.is_empty(): _poll_phone_lan_gate()
 	if internet:
@@ -715,7 +730,7 @@ func motion_force(state,locked):
 func predict_local(dt):
 	motion_view={}
 	if host or not online or not ready_to_play or not peers.has(me):return
-	net_motion.monitor(self,internet.path if internet else "局域网")
+	net_motion.monitor(self,internet.path if internet else LanStream.label(multiplayer.multiplayer_peer))
 	var a=peers[me]
 	var key=[level.get_instance_id(),me,runout_epoch,internet.wire.epoch if internet else 0]
 	if key!=motion_round:

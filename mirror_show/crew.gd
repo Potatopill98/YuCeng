@@ -152,7 +152,7 @@ func step(dt):
 			row.hop=false
 	else:
 		net_motion.advance(dt)
-		net_motion.monitor(self,room.internet.path if room.internet else "局域网")
+		net_motion.monitor(self,room.internet.path if room.internet else preload("res://office/lan_stream.gd").label(multiplayer.multiplayer_peer))
 		if net_motion.needs_anchor():g.actor.spawn_at(net_motion.anchor())
 		if not mine.down and not net_motion.stalled and not net_motion.missing_echo():
 			var blockers={}

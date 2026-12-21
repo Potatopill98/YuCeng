@@ -379,6 +379,14 @@ func network():
 			r.local_lit=true
 			while r.peers[mate].p.z>(10.63 if internet else 9.69): await frame()
 			r.local_axis=Vector2.ZERO
+			# A low-latency guest stops short of the desk. Let any queued
+			# movement settle, then walk the remaining distance if needed.
+			if internet and not r.near(mate,R.DESK):
+				await get_tree().create_timer(.60).timeout
+				if not r.near(mate,R.DESK) and r.peers[mate].p.z>9.69:
+					r.local_axis=Vector2(0,-1)
+					while not r.near(mate,R.DESK) and r.peers[mate].p.z>9.69:await frame()
+					r.local_axis=Vector2.ZERO
 			while not r.near(mate,R.DESK): await frame()
 			r.use(R.DESK)
 		var last = 0

@@ -1,6 +1,7 @@
 extends Node
 ## Chapter 10 uses the same ENet traffic over the LAN or invitation tunnel.
 const Tunnel=preload("res://office/invite_tunnel.gd")
+const LanStream=preload("res://office/lan_stream.gd")
 const Picker=preload("res://office/chapter_picker.gd")
 const Route=preload("res://office/room_route.gd")
 const PORT=Route.PORT
@@ -91,7 +92,7 @@ func _connect():
 	var err
 	if host:
 		if internet:network.set_bind_ip(Tunnel.LOCAL)
-		err=network.create_server(0 if internet else PORT,6,3)
+		err=network.create_server(0 if internet else PORT,6 if internet else LanStream.TRANSPORT_CAP,3)
 	elif internet:
 		var tmp=PacketPeerUDP.new()
 		if tmp.bind(0,Tunnel.LOCAL)!=OK:fail("本机网络端口不可用");return false
@@ -102,6 +103,7 @@ func _connect():
 		if err==OK:internet.bridge.connect_to_host(Tunnel.LOCAL,internet.endpoint)
 	else:err=network.create_client(address,PORT,3)
 	if err!=OK:fail("连接失败，请检查网络或房间端口。");return false
+	if not internet:LanStream.attach(network,host,address,3)
 	_listen()
 	multiplayer.multiplayer_peer=network
 	return true
@@ -321,6 +323,9 @@ func fail(reason):
 
 func _process(_dt):
 	if stopped:return
+	if not internet and not LanStream.pump(network,multiplayer):
+		_lost()
+		return
 	var now=Time.get_ticks_msec()
 	if internet:
 		internet.pump((now-last)*.001,multiplayer)
@@ -368,6 +373,7 @@ func _close_network():
 		internet.close()
 		internet=null
 	if network:
+		LanStream.stop(network)
 		network.close()
 		if multiplayer.multiplayer_peer==network:multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
 		network=null
